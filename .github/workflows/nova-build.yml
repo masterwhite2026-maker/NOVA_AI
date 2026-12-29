@@ -6,44 +6,65 @@ on:
   push:
     paths:
       - 'NOVA_AI_Android_v0.3_Full_Source.zip'
-      - '.github/workflows/android-apk.yml'
+      - '.github/workflows/nova-build.yml'
 
 permissions:
   contents: read
 
 jobs:
   build:
+    name: Build Android APK
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-    steps:
-      - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-      - name: Accept Android SDK licenses and install packages
+
+      - name: Install Android SDK packages
         shell: bash
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -f "$SDKMANAGER" ]; then
+            echo "sdkmanager not found at $SDKMANAGER"
+            find "$ANDROID_HOME/cmdline-tools" -name sdkmanager
+            exit 1
+          fi
           yes | "$SDKMANAGER" --licenses
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          "$SDKMANAGER" --install \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.0.0"
 
-      - name: Extract project
-        run: unzip -q NOVA_AI_Android_v0.3_Full_Source.zip
+      - name: Extract Android project
+        shell: bash
+        run: |
+          unzip -q NOVA_AI_Android_v0.3_Full_Source.zip
+          test -f NOVA_AI_Full_Android/settings.gradle.kts
 
-      - name: Build APK
+      - name: Build Debug APK
         working-directory: NOVA_AI_Full_Android
-        run: gradle --no-daemon assembleDebug
+        run: gradle --no-daemon --stacktrace assembleDebug
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
         with:
           name: NOVA-AI-debug-apk
           path: NOVA_AI_Full_Android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
